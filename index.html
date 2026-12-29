@@ -1,188 +1,411 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0b1020">
-  <title>MultiVault Pro Studio — All-in-One Offline Media & PDF Vault</title>
-  <style>
-    :root, [data-theme="dark"] {
-      --bg: #0b1020; --panel: #121830; --card: #0e1428; --border: #1e2745;
-      --text: #e8ecf6; --muted: #8b95b5; --accent: #6d7cff; --accent2: #22d3ee;
-      --green: #10b981; --red: #ef4444;
-    }
-    [data-theme="oled"] {
-      --bg: #000000; --panel: #0a0a0c; --card: #050507; --border: #1c1c24;
-      --text: #f4f6fb; --muted: #7e8599; --accent: #6d7cff; --accent2: #22d3ee;
-      --green: #10b981; --red: #ef4444;
-    }
-    [data-theme="light"] {
-      --bg: #f1f5f9; --panel: #ffffff; --card: #f8fafc; --border: #cbd5e1;
-      --text: #0f172a; --muted: #475569; --accent: #4f46e5; --accent2: #0284c7;
-      --green: #059669; --red: #dc2626;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f6b57">
+<title>MultiVault Studio</title>
+<style>
+:root{--bg:#eef1ef;--card:#fff;--text:#17211e;--line:#cbd5d0;--main:#0f6b57}
+@media(prefers-color-scheme:dark){:root{--bg:#101917;--card:#1a2623;--text:#e7efec;--line:#324540;--main:#2a9d80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+header{padding:14px 16px;font-size:20px;font-weight:700;border-bottom:4px solid var(--main)}
+main{max-width:900px;margin:auto;padding:14px}
+button,.add{background:var(--main);color:#fff;border:0;border-radius:6px;padding:10px 14px;font:inherit;cursor:pointer;display:inline-block}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:14px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;overflow:hidden}
+.item img,.item .ph{width:100%;height:110px;object-fit:cover;display:grid;place-items:center}
+.item p{margin:6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item button{padding:6px 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+label{display:block;margin:8px 0}
+input[type=range]{width:100%}
+input[type=text],input[type=password]{width:100%;padding:10px;font:inherit}
+#lock{position:fixed;inset:0;background:var(--bg);padding:30% 24px;z-index:9;text-align:center}
+textarea{width:100%;height:140px}
+input[type=number],input[type=search],select{width:100%;padding:8px;font:inherit}
+video,audio{width:100%}
+canvas{max-width:100%;display:block;margin:8px auto;background:#fff}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>MultiVault Studio</header>
+<div id="lock" hidden><p>4 ank ka PIN daalein</p><input id="pin" type="password" inputmode="numeric" maxlength="4"><p id="perr"></p></div>
+<main>
+<section id="home">
+  <label class="add">File jodein<input id="file" type="file" accept="image/*,video/*,audio/*,application/pdf" multiple hidden></label>
+  <div class="row"><button id="zip">ZIP backup</button><button id="setpin">PIN lagayein / hatayein</button></div>
+  <p id="msg">Abhi koi file nahi hai. Upar wale button se jodein.</p>
+  <div class="row"><input id="q" type="search" placeholder="Naam se dhoondhein"><select id="kind"><option value="">Sab</option><option value="image">Photos</option><option value="video">Videos</option><option value="audio">Audio</option><option value="application">PDF</option><option value="star">Favourite</option></select><button id="allpdf">Sab photos ki PDF</button><button id="merge">Sab PDF jodein</button></div>
+  <div id="grid"></div>
+</section>
+<section id="editor" hidden>
+  <div class="row"><button class="back">Wapas</button><button id="rot">Ghumayein</button><button id="save">Download</button><button id="ocr">Text padhein</button></div>
+  <canvas id="cv"></canvas>
+  <label>Watermark<input id="wm" type="text" placeholder="Apna naam likhein"></label>
+  <label>Brightness<input id="br" type="range" min="50" max="150" value="100"></label>
+  <label>Contrast<input id="co" type="range" min="50" max="150" value="100"></label>
+  <label>Black and white<input id="gr" type="range" min="0" max="100" value="0"></label>
+  <label>Width (px)<input id="rw" type="number" min="50"></label>
+  <label>Format<select id="fmt"><option value="jpeg">JPG</option><option value="webp">WEBP</option><option value="png">PNG</option></select></label>
+  <label>Quality<input id="ql" type="range" min="30" max="100" value="85"></label>
+  <textarea id="out" placeholder="Photo ka text yahan aayega"></textarea>
+</section>
+<section id="pdf" hidden>
+  <div class="row"><button class="back">Wapas</button><button id="prev">Pichla</button><button id="next">Agla</button><span id="num"></span></div>
+  <label>Naye PDF ke pages, isi order mein (jaise 3,1,5-7)<input id="order" type="text"></label><button id="mk">Nayi PDF download</button>
+  <canvas id="pc"></canvas>
+</section>
+<section id="audio" hidden>
+  <div class="row"><button class="back">Wapas</button></div>
+  <audio id="au" controls></audio>
+  <label>Shuru (second)<input id="as" type="number" value="0" min="0"></label>
+  <label>Khatam (second)<input id="ae" type="number" min="0"></label>
+  <label>Awaaz<select id="ap"><option value="1">Normal</option><option value="1.3">Patli</option><option value="0.8">Bhaari</option></select></label>
+  <button id="cut">WAV download</button>
+</section>
+<section id="video" hidden>
+  <div class="row"><button class="back">Wapas</button><button id="play">Play / Pause</button><button id="snap">Photo lein</button><button id="vrot">Ghumayein</button><button id="flip">Flip</button></div>
+  <video id="v" playsinline hidden></video><audio id="bgm" loop hidden></audio>
+  <canvas id="vc"></canvas>
+  <input id="seek" type="range" min="0" value="0" step="0.1">
+  <label>Shuru (second)<input id="vs" type="number" value="0" min="0"></label>
+  <label>Khatam (second)<input id="ve" type="number" min="0"></label>
+  <label>Shape<select id="asp"><option value="0">Original</option><option value="1.7778">16:9</option><option value="0.5625">9:16</option><option value="1">1:1</option><option value="0.8">4:5</option></select></label>
+  <label>Quality<select id="res"><option>480</option><option selected>720</option><option>1080</option></select></label>
+  <label>Speed<select id="spd"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>
+  <label>Awaaz<select id="vp"><option value="1">Normal</option><option value="1.3">Patli</option><option value="0.8">Bhaari</option></select></label>
+  <label>Color<select id="lut"><option value="none">Original</option><option value="sepia(.4)">Vintage</option><option value="grayscale(1)">Black and white</option><option value="saturate(1.6) contrast(1.1)">Vivid</option></select></label>
+  <label>Video par text<input id="vt" type="text"></label>
+  <label>Text ki jagah<select id="vy"><option value="0.9">Neeche</option><option value="0.5">Beech</option><option value="0.1">Upar</option></select></label>
+  <label>Logo<input id="logo" type="file" accept="image/*"></label>
+  <label>Music<input id="mus" type="file" accept="audio/*"></label>
+  <label>Video ki awaaz<input id="vv" type="range" max="1" step="0.1" value="1"></label>
+  <label>Music ki awaaz<input id="mv" type="range" max="1" step="0.1" value="0.4"></label>
+  <div class="row"><button id="exp">Video export</button><button id="join">Sab videos jodein</button><button id="ext">Audio nikaalein</button></div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let db=null, memory=[], nextId=1, img, angle=0, doc, page=1, busy=false;
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; }
-    body {
-      font-family: Inter, 'Segoe UI', system-ui, sans-serif;
-      background: var(--bg); color: var(--text);
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .hidden { display: none !important; }
+function show(id){['home','editor','pdf','audio','video'].forEach(s=>$(s).hidden=s!==id)}
 
-    /* PIN Lock Screen */
-    .lock-screen {
-      position: fixed; inset: 0; z-index: 999; background: var(--bg);
-      display: grid; place-items: center; padding: 20px;
-    }
-    .lock-box {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
-      padding: 28px; width: 100%; max-width: 340px; text-align: center;
-      box-shadow: 0 20px 50px rgba(0,0,0,.5);
-    }
-    .pin-dots { display: flex; justify-content: center; gap: 12px; margin: 18px 0; }
-    .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); }
-    .pin-dot.filled { background: var(--accent); }
-    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .key-btn {
-      padding: 14px; font-size: 18px; font-weight: 700; border-radius: 12px;
-      background: var(--card); border: 1px solid var(--border); color: var(--text); cursor: pointer;
-    }
-    .key-btn:active { background: var(--accent); color: #fff; }
+// Files phone ke browser mein hi save hoti hain
+try{
+  const req=indexedDB.open('multivault',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('files',{keyPath:'id',autoIncrement:true});
+  req.onsuccess=()=>{db=req.result;list()};
+  req.onerror=()=>list();
+}catch(e){list()}
 
-    /* Topbar */
-    .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 16px; height: 58px; flex-shrink: 0;
-      background: var(--panel); border-bottom: 1px solid var(--border);
-      gap: 8px; z-index: 40; overflow-x: auto;
-    }
-    .logo { display: flex; gap: 8px; align-items: center; font-weight: 800; cursor: pointer; white-space: nowrap; }
-    .logo-mark {
-      width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
-      background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-weight: 900;
-    }
-    .nav-tabs { display: flex; gap: 4px; background: var(--card); padding: 3px; border-radius: 9px; border: 1px solid var(--border); }
-    .nav-tab {
-      background: transparent; border: none; color: var(--muted);
-      padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
-    }
-    .nav-tab.active { background: var(--accent); color: #fff; }
-    .top-right { display: flex; gap: 6px; align-items: center; }
+function store(mode){return db.transaction('files',mode).objectStore('files')}
+function list(){
+  if(!db)return draw(memory);
+  const r=store('readonly').getAll();
+  r.onsuccess=()=>draw(r.result.concat(memory));
+}
+$('file').onchange=e=>{
+  [...e.target.files].forEach(f=>{
+    const rec={name:f.name,type:f.type,blob:f};
+    const keep=()=>{rec.id='m'+nextId++;memory.push(rec);list()};
+    if(!db)return keep();
+    const t=db.transaction('files','readwrite');
+    t.objectStore('files').add(rec);
+    t.oncomplete=list;
+    t.onabort=keep;
+  });
+  e.target.value='';
+};
+function remove(f){
+  if(!confirm(f.name+' hatayein?'))return;
+  if(typeof f.id==='string'){memory=memory.filter(x=>x!==f);return list()}
+  const t=db.transaction('files','readwrite');
+  t.objectStore('files').delete(f.id);
+  t.oncomplete=list;
+}
+let shown=[];
+function draw(files){
+  shown=files;
+  const q=$('q').value.toLowerCase(),k=$('kind').value;
+  const view=files.filter(f=>f.name.toLowerCase().includes(q)&&(!k||(k==='star'?f.star:f.type.startsWith(k))));
+  const g=$('grid');g.innerHTML='';
+  $('msg').hidden=files.length>0;
+  view.forEach(f=>{
+    const d=document.createElement('div');d.className='item';
+    const isImg=f.type.startsWith('image/');
+    const v=document.createElement(isImg?'img':'div');
+    if(isImg){v.src=URL.createObjectURL(f.blob);v.onload=()=>URL.revokeObjectURL(v.src)}
+    else{v.className='ph';v.textContent=f.type.split('/')[0]==='application'?'PDF':f.type.split('/')[0]}
+    v.onclick=()=>isImg?openImg(f):f.type.startsWith('video/')?openVideo(f):f.type.startsWith('audio/')?openAudio(f):openPdf(f);
+    const s=document.createElement('button');s.textContent=f.star?'★':'☆';
+    s.onclick=()=>{f.star=!f.star;if(typeof f.id==='string')return list();const t=db.transaction('files','readwrite');t.objectStore('files').put(f);t.oncomplete=list};
+    const p=document.createElement('p');p.textContent=f.name;
+    const b=document.createElement('button');b.textContent='Hatayein';b.onclick=()=>remove(f);
+    d.append(v,p,s,b);g.append(d);
+  });
+}
 
-    /* Buttons & Inputs */
-    .btn {
-      font: inherit; font-size: 12px; font-weight: 700; padding: 7px 12px;
-      border-radius: 8px; border: 1px solid var(--border); background: var(--card);
-      color: var(--text); cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+function openImg(f){
+  const i=new Image(),u=URL.createObjectURL(f.blob);
+  i.onload=()=>{img=i;angle=0;$('wm').value=$('out').value='';$('br').value=$('co').value=100;$('gr').value=0;show('editor');$('rw').value=i.width;paint();URL.revokeObjectURL(u)};
+  i.onerror=()=>alert('Yeh photo nahi khul payi.');
+  i.src=u;
+}
+// Pixel par seedha filter, taaki har browser mein chale
+function paint(){
+  const c=$('cv'),x=c.getContext('2d');
+  const k=Math.min(1,(+$('rw').value||img.width)/img.width);
+  const w=Math.round(img.width*k),h=Math.round(img.height*k),side=angle%180!==0;
+  c.width=side?h:w;c.height=side?w:h;
+  x.save();x.translate(c.width/2,c.height/2);x.rotate(angle*Math.PI/180);x.drawImage(img,-w/2,-h/2,w,h);x.restore();
+  const br=$('br').value/100,co=$('co').value/100,gr=$('gr').value/100;
+  const data=x.getImageData(0,0,c.width,c.height),p=data.data;
+  for(let n=0;n<p.length;n+=4){
+    const l=.299*p[n]+.587*p[n+1]+.114*p[n+2];
+    for(let j=0;j<3;j++){
+      const v=p[n+j]+(l-p[n+j])*gr;
+      p[n+j]=(v*br-128)*co+128;
     }
-    .btn:hover:not(:disabled) { border-color: var(--accent); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn.primary { background: var(--accent); border: none; color: #fff; }
-    .btn.accent2 { background: var(--accent2); color: #061224; border: none; }
-    .btn.green { background: var(--green); color: #fff; border: none; }
-    .btn.danger { background: var(--red); color: #fff; border: none; }
-    .small { padding: 5px 9px; font-size: 11px; }
+  }
+  x.putImageData(data,0,0);
+  const t=$('wm').value;
+  if(t){
+    x.font='bold '+Math.max(16,c.width/20)+'px sans-serif';x.textAlign='right';
+    x.fillStyle='rgba(255,255,255,.75)';x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=3;
+    x.strokeText(t,c.width-16,c.height-16);x.fillText(t,c.width-16,c.height-16);
+  }
+}
+['br','co','gr','wm','rw'].forEach(id=>$(id).onchange=paint);
+$('rot').onclick=()=>{angle=(angle+90)%360;paint()};
+$('save').onclick=()=>{const t=$('fmt').value;$('cv').toBlob(b=>download(b,'edited.'+b.type.split('/')[1]),'image/'+t,$('ql').value/100)};
 
-    input[type=text], input[type=number], select, textarea {
-      width: 100%; padding: 8px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--card);
-      color: var(--text); font-size: 13px; outline: none; font-family: inherit;
-    }
-    input[type=range] { accent-color: var(--accent); cursor: pointer; }
+async function openPdf(f){
+  if(!window.pdfjsLib)return alert('PDF viewer load nahi hua. Internet check karein.');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try{
+    doc=await pdfjsLib.getDocument({data:await f.blob.arrayBuffer(),isEvalSupported:false}).promise;
+    page=1;$('order').value='1-'+doc.numPages;pdfFile=f;show('pdf');render();
+  }catch(e){alert('PDF nahi khul payi. File kharab ya password wali ho sakti hai.')}
+}
+async function render(){
+  busy=true;
+  try{
+    const p=await doc.getPage(page),vp=p.getViewport({scale:1.5}),c=$('pc');
+    c.width=vp.width;c.height=vp.height;
+    await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    $('num').textContent='Page '+page+' / '+doc.numPages;
+  }finally{busy=false}
+}
+$('prev').onclick=()=>{if(!busy&&page>1){page--;render()}};
+$('next').onclick=()=>{if(!busy&&page<doc.numPages){page++;render()}};
+document.querySelectorAll('.back').forEach(b=>b.onclick=()=>{['au','v','bgm'].forEach(i=>$(i).pause());show('home')});
 
-    /* Main Container */
-    .app-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+function load(src){
+  return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+}
+function download(blob,name){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('zip').onclick=async()=>{
+  if(!shown.length)return alert('Pehle koi file jodein.');
+  try{
+    if(!window.JSZip)await load('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    const z=new JSZip();
+    shown.forEach((f,i)=>z.file((i+1)+'-'+f.name,f.blob));
+    download(await z.generateAsync({type:'blob'}),'multivault-backup.zip');
+  }catch(e){alert('ZIP nahi ban payi. Internet check karein.')}
+};
+$('ocr').onclick=async()=>{
+  const b=$('ocr');b.disabled=true;$('out').value='Padh raha hai...';
+  try{
+    if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    const r=await Tesseract.recognize($('cv'),'eng+hin');
+    $('out').value=r.data.text||'Koi text nahi mila.';
+  }catch(e){$('out').value='Text nahi padh paya. Internet check karke dobara karein.'}
+  b.disabled=false;
+};
 
-    /* Gallery View */
-    .gallery-view { flex: 1; overflow-y: auto; padding: 18px 22px; }
-    .gallery-header {
-      max-width: 1280px; margin: 0 auto 16px;
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+// PIN sirf screen lock hai, files encrypt nahi hoti
+async function hash(t){
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+  return [...new Uint8Array(d)].join('.');
+}
+function saved(){try{return localStorage.getItem('pin')}catch(e){return null}}
+if(saved())$('lock').hidden=false;
+$('pin').oninput=async()=>{
+  if($('pin').value.length<4)return;
+  if(await hash($('pin').value)===saved())$('lock').hidden=true;
+  else $('perr').textContent='Galat PIN';
+  $('pin').value='';
+};
+$('setpin').onclick=async()=>{
+  try{
+    if(saved()){localStorage.removeItem('pin');return alert('PIN hata diya.')}
+    const p=prompt('Naya 4 ank ka PIN');
+    if(p===null)return;
+    if(!/^\d{4}$/.test(p))return alert('Sirf 4 ank likhein.');
+    localStorage.setItem('pin',await hash(p));alert('PIN lag gaya.');
+  }catch(e){alert('Is browser mein PIN save nahi ho paya.')}
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+<script>
+let pdfFile,aFile,vFile,logo,rot=0,mirror=1,ac,recording=false;
+$('q').oninput=$('kind').onchange=list;
+const V=$('v'),M=$('bgm'),C=$('vc');
+async function pdfLib(){
+  if(!window.PDFLib)await load('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+  return PDFLib.PDFDocument;
+}
+async function savePdf(d,name){download(new Blob([await d.save()],{type:'application/pdf'}),name)}
+async function copy(out,f,pages){
+  const src=await (await pdfLib()).load(await f.blob.arrayBuffer());
+  (await out.copyPages(src,pages||src.getPageIndices())).forEach(p=>out.addPage(p));
+}
+const fail=()=>alert('Kaam nahi ho paya. Internet aur file check karein.');
+$('mk').onclick=async()=>{
+  const n=[];
+  $('order').value.split(',').forEach(part=>{
+    const [a,b]=part.split('-').map(Number);
+    for(let i=a;i<=Math.min(b||a,doc.numPages);i++)if(i>=1)n.push(i-1);
+  });
+  if(!n.length)return alert('Sahi page number likhein.');
+  try{const out=await (await pdfLib()).create();await copy(out,pdfFile,n);await savePdf(out,'pages.pdf')}catch(e){fail()}
+};
+$('merge').onclick=async()=>{
+  const p=shown.filter(f=>f.type==='application/pdf');
+  if(p.length<2)return alert('Kam se kam 2 PDF jodein.');
+  try{const out=await (await pdfLib()).create();for(const f of p)await copy(out,f);await savePdf(out,'merged.pdf')}catch(e){fail()}
+};
+$('allpdf').onclick=async()=>{
+  const p=shown.filter(f=>f.type.startsWith('image/'));
+  if(!p.length)return alert('Pehle photo jodein.');
+  try{
+    const out=await (await pdfLib()).create();
+    for(const f of p){
+      const bm=await createImageBitmap(f.blob),c=document.createElement('canvas');
+      c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0);
+      const e=await out.embedJpg(c.toDataURL('image/jpeg',.9));
+      out.addPage([e.width,e.height]).drawImage(e,{x:0,y:0,width:e.width,height:e.height});
     }
-    .search-box { flex: 1; min-width: 200px; max-width: 360px; }
-    .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-    .pill {
-      padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
-      background: var(--panel); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
-    }
-    .pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    await savePdf(out,'photos.pdf');
+  }catch(e){fail()}
+};
+function wav(b){
+  const n=b.numberOfChannels,len=b.length*n*2,d=new DataView(new ArrayBuffer(44+len));
+  const str=(o,s)=>[...s].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));
+  const u=(o,v)=>d.setUint32(o,v,true),w=(o,v)=>d.setUint16(o,v,true);
+  str(0,'RIFF');u(4,36+len);str(8,'WAVEfmt ');u(16,16);w(20,1);w(22,n);u(24,b.sampleRate);u(28,b.sampleRate*n*2);w(32,n*2);w(34,16);str(36,'data');u(40,len);
+  const ch=[...Array(n)].map((_,i)=>b.getChannelData(i));
+  let o=44;
+  for(let i=0;i<b.length;i++)for(const c of ch){d.setInt16(o,Math.max(-1,Math.min(1,c[i]))*32767,true);o+=2}
+  return new Blob([d],{type:'audio/wav'});
+}
+async function cut(f,start,end,rate){
+  const x=new AudioContext();
+  try{
+    const b=await x.decodeAudioData(await f.blob.arrayBuffer());
+    end=Math.min(end||b.duration,b.duration);
+    if(end<=start)return alert('Khatam ka time shuru se bada rakhein.');
+    const off=new OfflineAudioContext(b.numberOfChannels,Math.ceil((end-start)/rate*b.sampleRate),b.sampleRate);
+    const s=off.createBufferSource();s.buffer=b;s.playbackRate.value=rate;s.connect(off.destination);s.start(0,start,end-start);
+    download(wav(await off.startRendering()),'audio.wav');
+  }catch(e){alert('Is file ka audio nahi nikal paya.')}finally{x.close()}
+}
+let auURL,vURL;
+function openAudio(f){aFile=f;URL.revokeObjectURL(auURL);$('au').src=auURL=URL.createObjectURL(f.blob);$('as').value=0;$('ae').value='';show('audio')}
+$('cut').onclick=()=>cut(aFile,+$('as').value,+$('ae').value,+$('ap').value);
+$('ext').onclick=()=>cut(vFile,+$('vs').value,+$('ve').value,+$('vp').value);
 
-    .drop-banner {
-      max-width: 1280px; margin: 0 auto 18px;
-      border: 2px dashed var(--border); border-radius: 12px; padding: 14px;
-      text-align: center; background: var(--panel); cursor: pointer;
+// Awaaz aur music ko ek saath mix karne ka setup
+let dest,g1,g2;
+function audioSetup(){
+  if(!ac){
+    ac=new AudioContext();dest=ac.createMediaStreamDestination();
+    [g1,g2]=[V,M].map(el=>{const g=ac.createGain();ac.createMediaElementSource(el).connect(g);g.connect(ac.destination);g.connect(dest);return g});
+    g1.gain.value=$('vv').value;g2.gain.value=$('mv').value;
+  }
+  ac.resume();
+}
+$('vv').oninput=()=>g1&&(g1.gain.value=$('vv').value);
+$('mv').oninput=()=>g2&&(g2.gain.value=$('mv').value);
+function setVideo(f){
+  return new Promise((ok,no)=>{
+    URL.revokeObjectURL(vURL);V.onloadedmetadata=ok;V.onerror=no;V.src=vURL=URL.createObjectURL(f.blob);
+  });
+}
+function size(){
+  const h=+$('res').value,side=rot%180!==0;
+  const r=+$('asp').value||(side?V.videoHeight/V.videoWidth:V.videoWidth/V.videoHeight)||1.7778;
+  C.width=Math.round(h*r/2)*2;C.height=h;
+}
+async function openVideo(f){
+  vFile=f;rot=0;mirror=1;show('video');
+  try{await setVideo(f)}catch(e){return alert('Yeh video nahi chal payi.')}
+  $('vs').value=0;$('ve').value=V.duration.toFixed(1);$('seek').max=V.duration;size();
+}
+function frame(){
+  if($('video').hidden)return;
+  const x=C.getContext('2d'),W=C.width,H=C.height,side=rot%180!==0;
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.save();x.translate(W/2,H/2);x.rotate(rot*Math.PI/180);x.scale(mirror,1);x.filter=$('lut').value;
+  const w=side?H:W,h=side?W:H,k=Math.max(w/V.videoWidth,h/V.videoHeight)||1;
+  x.drawImage(V,-V.videoWidth*k/2,-V.videoHeight*k/2,V.videoWidth*k,V.videoHeight*k);x.restore();
+  if(logo)x.drawImage(logo,W*.82,H*.03,W*.15,W*.15*logo.height/logo.width);
+  x.font='bold '+Math.round(H/18)+'px sans-serif';x.textAlign='center';x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=4;
+  const t=$('vt').value,y=H*$('vy').value;x.strokeText(t,W/2,y,W-20);x.fillText(t,W/2,y,W-20);
+}
+(function loop(){frame();requestAnimationFrame(loop)})();
+function play(){
+  audioSetup();V.preservesPitch=$('vp').value==='1';V.playbackRate=$('spd').value*$('vp').value;
+  if(M.src)M.play();return V.play();
+}
+function stop(){V.pause();M.pause()}
+$('play').onclick=()=>{if(recording)return;V.paused?play():stop()};
+V.ontimeupdate=()=>{$('seek').value=V.currentTime;if(!recording&&+$('ve').value&&V.currentTime>=+$('ve').value)stop()};
+$('seek').oninput=()=>V.currentTime=$('seek').value;
+$('asp').onchange=$('res').onchange=size;
+$('vrot').onclick=()=>{rot=(rot+90)%360;size()};
+$('flip').onclick=()=>mirror*=-1;
+$('snap').onclick=()=>C.toBlob(b=>download(b,'frame.png'));
+$('mus').onchange=e=>{const f=e.target.files[0];if(f)M.src=URL.createObjectURL(f)};
+$('logo').onchange=async e=>{const f=e.target.files[0];logo=f?await createImageBitmap(f):null};
+async function record(clips,trim){
+  if(recording)return;
+  recording=true;$('exp').disabled=$('join').disabled=true;$('exp').textContent='Ban rahi hai...';
+  try{
+    audioSetup();
+    const stream=C.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    const r=new MediaRecorder(stream),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);
+    const done=new Promise(ok=>r.onstop=ok);
+    M.currentTime=0;
+    for(const f of clips){
+      if(!trim)await setVideo(f);
+      const from=trim?+$('vs').value:0,to=trim?+$('ve').value||V.duration:V.duration;
+      if(Math.abs(V.currentTime-from)>.05){await new Promise(ok=>{V.onseeked=ok;V.currentTime=from})}
+      await play();
+      r.state==='inactive'?r.start():r.resume();
+      await new Promise(ok=>{const t=setInterval(()=>{if(V.ended||V.currentTime>=to||$('video').hidden){clearInterval(t);ok()}},50)});
+      r.pause();stop();
+      if($('video').hidden)break;
     }
-    .drop-banner:hover { border-color: var(--accent); }
-
-    .media-grid {
-      max-width: 1280px; margin: 0 auto;
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 14px;
-    }
-    .media-card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      overflow: hidden; display: flex; flex-direction: column; position: relative;
-    }
-    .card-thumb {
-      height: 145px; background: #070a14; position: relative;
-      display: grid; place-items: center; overflow: hidden; cursor: pointer;
-    }
-    .card-thumb img, .card-thumb video { width: 100%; height: 100%; object-fit: cover; }
-    .type-tag {
-      position: absolute; top: 8px; left: 8px; padding: 2px 7px; border-radius: 5px;
-      font-size: 10px; font-weight: 800; background: rgba(0,0,0,.75); color: #fff; text-transform: uppercase;
-    }
-    .star-btn {
-      position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%;
-      background: rgba(0,0,0,.7); border: none; color: #cbd5e1; cursor: pointer; font-size: 14px;
-    }
-    .star-btn.starred { color: #fbbf24; }
-    .card-body { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
-    .card-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .card-meta { font-size: 11px; color: var(--muted); }
-    .card-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 5px; }
-
-    /* Studio View */
-    .studio-view { flex: 1; display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
-    .studio-sidebar {
-      border-right: 1px solid var(--border); background: var(--panel);
-      padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
-    }
-    .mini-item {
-      display: flex; gap: 8px; align-items: center; padding: 7px; border-radius: 8px;
-      background: var(--card); border: 1px solid transparent; cursor: pointer;
-    }
-    .mini-item.active { border-color: var(--accent); }
-    .mini-thumb { width: 34px; height: 34px; border-radius: 6px; background: #1e293b; color: #fff; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; font-size: 9px; font-weight: 800; }
-    .mini-thumb img { width: 100%; height: 100%; object-fit: cover; }
-
-    .studio-main { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
-    .sticky-stage {
-      position: sticky; top: 0; z-index: 25;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.35);
-      display: flex; flex-direction: column; align-items: center;
-    }
-    .stage-header { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
-    .stage-canvas-wrap {
-      position: relative; max-height: 40vh; display: flex; justify-content: center; align-items: center;
-      overflow: hidden; border-radius: 8px; background: #050811; width: 100%;
-    }
-    canvas#vidCanvas, canvas#imgCanvas { max-width: 100%; max-height: 40vh; display: block; }
-
-    .controls-stack { display: flex; flex-direction: column; gap: 12px; padding-bottom: 40px; }
-    .ctrl-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
-    .ctrl-card h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); margin-bottom: 10px; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 8px; }
-    .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; margin-bottom: 8px; }
-    .field label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-
-    /* PDF Scroll */
-    .pdf-scroll-box { max-height: 44vh; overflow-y: auto; width: 100%; display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 8px; }
-    .pdf-page-card { background: var(--card); padding: 8px; border-radius: 8px; border: 1px solid var(--border); text-align: center; }
-    .pdf-page-card canvas { max-width: 100%; height: auto; background: #fff; }
-
-    /* Lightbox */
-    .lightbox {
+    r.stop();await done;
+    download(new Blob(parts,{type:r.mimeType}),'video.'+(r.mimeType.includes('mp4')?'mp4':'webm'));
+  }catch(e){alert('Export nahi ho paya. Chrome mein try karein.')}
+  recording=false;$('exp').disabled=$('join').disabled=false;$('exp').textContent='Video export';
+}
+$('exp').onclick=()=>record([vFile],true);
+$('join').onclick=()=>{
+  const all=shown.filter(f=>f.type.startsWith('video/'));
+  all.length<2?alert('Kam se kam 2 videos jodein.'):record(all,false);
+};
+</script>
+</body>
+</html>
