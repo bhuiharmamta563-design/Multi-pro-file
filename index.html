@@ -91,6 +91,12 @@ button,.item,details,section>label{background:#e4e9f2!important;box-shadow:5px 5
 #chips .on,#mk,#save,#exp,#cut,#brun{background:#3455e0!important;color:#fff}
 input:not([type=range],[type=checkbox],[type=file],[type=color]),select,textarea{background:#f4f6fb;border:1px solid #c5cddd}
 header select{display:none}
+#abox{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}#abox.off{display:none}
+#abox>label{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--mute)}
+#abox>.row,#aline,#ainfo{grid-column:1/-1;margin:0}
+#aline{position:relative;height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#aline button{position:absolute;top:0;bottom:0;padding:0;border:0;border-right:1px solid var(--bg);border-radius:0;background:var(--main)}
+#aline button.no{opacity:.25}
 </style>
 </head>
 <body>
@@ -139,6 +145,19 @@ header select{display:none}
   <video id="v" playsinline hidden></video><audio id="bgm" loop hidden></audio>
   <canvas id="vc"></canvas>
   <input id="seek" type="range" min="0" value="0" step="0.1">
+  <div class="box" id="abox">
+    <label>Template<select id="tpl"><option value="">Apni marzi</option><option value="reel">Reel</option><option value="vlog">Vlog</option><option value="bday">Birthday</option><option value="cine">Cinema</option></select></label>
+    <label>Beat par cut ki raftaar<select id="bgap"><option value="1">Tez</option><option value="2" selected>Normal</option><option value="3.5">Dheere</option></select></label>
+    <div class="row"><button id="beat">Beat sync karein</button></div>
+    <label>Auto edit ka tareeka<select id="amode"><option value="cut">Chup / ruke hue hisse kaatein</option><option value="best">Highlight reel (best hisse)</option></select></label>
+    <label>Cutting<select id="asen"><option value="0.08">Halki</option><option value="0.18" selected>Normal</option><option value="0.32">Tez</option></select></label>
+    <label>Reel ki lambai (second)<input id="alen" type="number" value="30" min="5"></label>
+    <label>Shuru ka title<input id="atitle" type="text" placeholder="Khaali chhod sakte hain"></label>
+    <label><input id="azoom" type="checkbox" checked> Har doosre cut par zoom</label>
+    <label><input id="aflash" type="checkbox" checked> Cut par flash transition</label>
+    <div class="row"><button id="ago">Auto edit karein</button><button id="aplay" disabled>Preview</button><button id="asave" disabled>Edited video export</button><button id="aclear" disabled>Cuts hatayein</button></div>
+    <div id="aline"></div><p id="ainfo">Video analyse karke cuts apne aap lagenge. Timeline ke tukde par tap karke use hata ya wapas la sakte hain.</p>
+  </div>
   <label>Shuru (second)<input id="vs" type="number" value="0" min="0"></label>
   <label>Khatam (second)<input id="ve" type="number" min="0"></label>
   <label>Shape<select id="asp"><option value="0">Original</option><option value="1.7778">16:9</option><option value="0.5625">9:16</option><option value="1">1:1</option><option value="0.8">4:5</option></select></label>
@@ -423,7 +442,11 @@ $('vv').oninput=()=>g1&&(g1.gain.value=$('vv').value);
 $('mv').oninput=()=>g2&&(g2.gain.value=$('mv').value);
 function setVideo(f){
   return new Promise((ok,no)=>{
-    URL.revokeObjectURL(vURL);V.onloadedmetadata=ok;V.onerror=no;V.src=vURL=URL.createObjectURL(f.blob);
+    URL.revokeObjectURL(vURL);V.onloadedmetadata=()=>{
+      if(isFinite(V.duration))return ok();
+      V.ondurationchange=()=>{if(isFinite(V.duration)){V.ondurationchange=null;V.currentTime=0;ok()}};
+      V.currentTime=1e7;
+    };V.onerror=no;V.src=vURL=URL.createObjectURL(f.blob);
   });
 }
 function size(){
@@ -446,7 +469,7 @@ function frame(){
   x.save();x.translate(W/2,H/2);x.rotate(rot*Math.PI/180);x.scale(mirror,1);x.filter=$('lut').value;
   if(tr==='fade')x.globalAlpha=Math.max(0,Math.min(1,el/.8,left/.8));
   if(tr==='blur'&&el<.8)x.filter=($('lut').value==='none'?'':$('lut').value+' ')+`blur(${Math.max(0,(1-el/.8)*12)}px)`;
-  const w=side?H:W,h=side?W:H,k=Math.max(w/V.videoWidth,h/V.videoHeight)||1;
+  const w=side?H:W,h=side?W:H,k=(Math.max(w/V.videoWidth,h/V.videoHeight)||1)*autoZoom;
   x.drawImage(V,-V.videoWidth*k/2,-V.videoHeight*k/2,V.videoWidth*k,V.videoHeight*k);x.restore();
   if(logo)x.drawImage(logo,W*.82,H*.03,W*.15,W*.15*logo.height/logo.width);
   x.font='bold '+Math.round(H/18)+'px sans-serif';x.textAlign='center';x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=4;
@@ -573,11 +596,435 @@ const chip=i=>{$('chips').children[i].click();scrollTo(0,0)};
 bar($('home'),[['📁','Folders',()=>simple(true)],['🗂️','Sab',()=>chip(0)],['🖼️','Photos',()=>chip(1)],['🎬','Videos',()=>chip(2)],['🎵','Music',()=>chip(3)],['📄','PDF',()=>chip(4)]]);
 function tools(id,groups){
   const sec=$(id),all=groups.flatMap(g=>g[2]);
-  const n=bar(sec,groups.map(([icon,name,ids])=>[icon,name,()=>all.forEach(i=>$(i).closest('label,textarea').classList.toggle('off',!ids.includes(i)))]));
+  const n=bar(sec,groups.map(([icon,name,ids])=>[icon,name,()=>all.forEach(i=>$(i).closest('label,textarea,.box').classList.toggle('off',!ids.includes(i)))]));
   n.firstChild.click();
 }
-tools('video',[['✂️','Trim',['vs','ve']],['📐','Shape',['asp','res']],['⚡','Speed',['spd','vp']],['🎨','Filter',['lut','tr']],['🔤','Text',['vt','vy','tc','td','ta','srt']],['🎵','Music',['mus','vv','mv','duck']],['⭐','Logo',['logo']]]);
+tools('video',[['🤖','Auto',['abox']],['✂️','Trim',['vs','ve']],['📐','Shape',['asp','res']],['⚡','Speed',['spd','vp']],['🎨','Filter',['lut','tr']],['🔤','Text',['vt','vy','tc','td','ta','srt']],['🎵','Music',['mus','vv','mv','duck']],['⭐','Logo',['logo']]]);
 tools('editor',[['📐','Size',['crop','rw','fmt','ql']],['🎨','Color',['br','co','gr']],['🔤','Text',['wm','out']]]);
+</script>
+<script>
+/* ===== Auto edit ===== */
+var autoZoom=1;
+let segs=[],busyA=false;
+const used=()=>segs.filter(s=>s.on);
+const seekTo=t=>new Promise(ok=>{if(Math.abs(V.currentTime-t)<.01&&!V.seeking)return ok();V.onseeked=()=>{V.onseeked=null;ok()};V.currentTime=t});
+
+// Awaaz ka level; awaaz na ho to tasveer ki halchal
+async function levels(from,to){
+  let ac;
+  try{
+    ac=new AudioContext();
+    const b=await ac.decodeAudioData(await vFile.blob.arrayBuffer()),d=b.getChannelData(0),dt=.05,n=Math.round(b.sampleRate*dt),a=[];
+    for(let t=from;t<to;t+=dt){
+      let sum=0,i=Math.floor(t*b.sampleRate);
+      for(let j=i;j<i+n&&j<d.length;j+=4)sum+=d[j]*d[j];
+      a.push(Math.sqrt(sum*4/n));
+    }
+    if(Math.max(...a.slice(0,100000))>.01)return{a,dt,kind:'awaaz'};
+  }catch(e){}finally{if(ac)ac.close()}
+  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),dt=Math.max(.5,(to-from)/400),a=[];
+  c.width=32;c.height=18;let prev;
+  for(let t=from;t<to;t+=dt){
+    await seekTo(t);x.drawImage(V,0,0,32,18);
+    const p=x.getImageData(0,0,32,18).data;let diff=0;
+    if(prev)for(let i=0;i<p.length;i+=4)diff+=Math.abs(p[i]-prev[i]);
+    a.push(diff/576);prev=p;
+    $('ainfo').textContent='Halchal dekh rahe hain... '+Math.round((t-from)/(to-from)*100)+'%';
+  }
+  return{a,dt,kind:'halchal'};
+}
+function findCuts({a,dt},from,to){
+  const q=[...a].sort((x,y)=>x-y),lo=q[Math.floor(q.length*.1)]||0,hi=q[Math.floor(q.length*.95)]||0;
+  const th=lo+(hi-lo)*$('asen').value,out=[];
+  a.forEach((v,i)=>{
+    if(v<=th)return;
+    const s=Math.max(from,from+i*dt-.15),e=Math.min(to,from+(i+1)*dt+.25),l=out[out.length-1];
+    if(l&&s-l.e<.35)l.e=Math.max(l.e,e),l.sum+=v,l.n++;else out.push({s,e,sum:v,n:1,on:true});
+  });
+  return out.filter(x=>x.e-x.s>=.5);
+}
+function highlights(list,len){
+  const parts=list.flatMap(p=>{
+    const r=[];for(let s=p.s;s<p.e-.5;s+=4)r.push({s,e:Math.min(p.e,s+4),score:p.sum/p.n,on:false});return r;
+  });
+  let total=0;
+  [...parts].sort((a,b)=>b.score-a.score).forEach(p=>{if(total<len){p.on=true;total+=p.e-p.s}});
+  return parts;
+}
+function drawLine(){
+  const dur=V.duration;$('aline').textContent='';
+  segs.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.style.left=s.s/dur*100+'%';b.style.width=(s.e-s.s)/dur*100+'%';b.className=s.on?'':'no';
+    b.setAttribute('aria-label','Hissa '+(i+1));
+    b.onclick=()=>{if(recording)return;s.on=!s.on;drawLine();V.currentTime=s.s};
+    $('aline').append(b);
+  });
+  const t=used().reduce((n,s)=>n+s.e-s.s,0);
+  $('aplay').disabled=$('asave').disabled=!used().length;$('aclear').disabled=!segs.length;
+  if(segs.length)$('ainfo').textContent=used().length+' hisse rakhe gaye. Video '+dur.toFixed(1)+'s se '+t.toFixed(1)+'s.';
+}
+function clearCuts(){segs=[];autoZoom=1;$('aline').textContent='';$('aplay').disabled=$('asave').disabled=$('aclear').disabled=true;$('ainfo').textContent='Cuts hata diye gaye.'}
+$('ago').onclick=async()=>{
+  if(busyA||recording||!isFinite(V.duration))return;
+  busyA=true;stop();clearCuts();$('ago').disabled=true;$('ainfo').textContent='Analyse ho raha hai...';
+  const file=vFile;
+  try{
+    const from=+$('vs').value||0,to=Math.min(+$('ve').value||V.duration,V.duration),data=await levels(from,to);
+    if(file===vFile){
+      segs=findCuts(data,from,to);
+      if($('amode').value==='best')segs=highlights(segs,+$('alen').value||30);
+      drawLine();
+      if(!segs.length)$('ainfo').textContent='Koi hissa nahi mila. Cutting "Halki" karke dobara try karein.';
+      else $('ainfo').textContent+=' ('+data.kind+' ke hisaab se)';
+      await seekTo(from);
+    }
+  }catch(e){$('ainfo').textContent='Analyse nahi ho paya. Chhoti video se try karein.'}
+  busyA=false;$('ago').disabled=false;
+};
+
+// Preview mein kate hue hisse chhod dein, zoom aur flash lagayein
+const baseFrame=frame;
+frame=function(){
+  const list=used(),t=V.currentTime;
+  let i=list.findIndex(s=>t>=s.s-.05&&t<s.e);
+  if(list.length&&!recording&&!V.paused&&!V.seeking&&i<0){
+    const next=list.find(s=>s.s>t);
+    next?V.currentTime=next.s:stop();
+  }
+  autoZoom=i>=0&&$('azoom').checked&&i%2?1.15:1;
+  baseFrame();
+  if(i<0||$('video').hidden)return;
+  const x=C.getContext('2d'),W=C.width,H=C.height,el=Math.max(0,t-list[i].s);
+  if($('aflash').checked&&i>0&&el<.2){x.fillStyle='rgba(255,255,255,'+(1-el/.2)*.7+')';x.fillRect(0,0,W,H)}
+  const title=$('atitle').value;
+  if(title&&i===0&&el<2){
+    x.save();x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,H*.38,W,H*.18);
+    x.font='bold '+Math.round(H/12)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(title,W/2,H*.47,W-30);x.restore();
+  }
+};
+$('aplay').onclick=async()=>{if(recording)return;stop();await seekTo(used()[0].s);play()};
+$('aclear').onclick=clearCuts;
+$('asave').onclick=async()=>{
+  const list=used();if(recording||!list.length)return;
+  recording=true;$('asave').disabled=$('exp').disabled=$('join').disabled=$('ago').disabled=true;
+  try{
+    stop();audioSetup();
+    const stream=C.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    const r=new MediaRecorder(stream),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);
+    const done=new Promise(ok=>r.onstop=ok);
+    M.currentTime=0;
+    for(const [i,s] of list.entries()){
+      if($('video').hidden)break;
+      $('asave').textContent='Ban rahi hai '+(i+1)+'/'+list.length;
+      await seekTo(s.s);await play();
+      r.state==='inactive'?r.start():r.resume();
+      await new Promise(ok=>{const t=setInterval(()=>{if(V.ended||V.currentTime>=s.e||$('video').hidden){clearInterval(t);ok()}},20)});
+      r.pause();stop();
+    }
+    const cancelled=$('video').hidden;
+    r.stop();await done;
+    if(!cancelled)download(new Blob(parts,{type:r.mimeType}),'auto-edit.'+(r.mimeType.includes('mp4')?'mp4':'webm'));
+  }catch(e){alert('Export nahi ho paya. Chrome mein try karein.')}
+  recording=false;$('asave').textContent='Edited video export';$('asave').disabled=$('exp').disabled=$('join').disabled=$('ago').disabled=false;
+};
+// Nayi video khulne ya videos jodne par purane cuts hata dein
+const baseOpen=openVideo;
+openVideo=function(f){clearCuts();$('ainfo').textContent='"Auto edit karein" dabayein.';return baseOpen(f)};
+const baseJoin=$('join').onclick;
+$('join').onclick=()=>{clearCuts();baseJoin()};
+
+/* ===== Templates ===== */
+const TPL={
+  reel:{asp:'0.5625',lut:'none',tr:'',ta:'pop',vy:'0.5',tc:'#ffffff',asen:'0.32',z:true,f:true,title:''},
+  vlog:{asp:'1.7778',lut:'none',tr:'fade',ta:'slide',vy:'0.9',tc:'#ffffff',asen:'0.18',z:true,f:false,title:'Mera Vlog'},
+  bday:{asp:'1',lut:'sepia(.4)',tr:'',ta:'bounce',vy:'0.9',tc:'#ffd54a',asen:'0.18',z:true,f:true,title:'Happy Birthday'},
+  cine:{asp:'1.7778',lut:'grayscale(1)',tr:'fade',ta:'',vy:'0.9',tc:'#ffffff',asen:'0.08',z:false,f:false,title:''}
+};
+$('tpl').onchange=()=>{
+  const p=TPL[$('tpl').value];if(!p)return;
+  ['asp','lut','tr','ta','vy','tc','asen'].forEach(k=>$(k).value=p[k]);
+  $('azoom').checked=p.z;$('aflash').checked=p.f;$('atitle').value=p.title;size();
+  $('ainfo').textContent='Template lag gaya. Ab "Auto edit karein" ya "Beat sync karein" dabayein.';
+};
+
+/* ===== Beat sync ===== */
+let musicFile=null;
+$('mus').addEventListener('change',e=>musicFile=e.target.files[0]||null);
+async function beats(file){
+  const ac=new AudioContext();
+  try{
+    const b=await ac.decodeAudioData(await file.arrayBuffer()),d=b.getChannelData(0),n=Math.round(b.sampleRate*.02),en=[];
+    for(let i=0;i+n<=d.length;i+=n){let q=0;for(let j=i;j<i+n;j+=4)q+=d[j]*d[j];en.push(Math.sqrt(q*4/n))}
+    const up=en.map((v,i)=>i?Math.max(0,v-en[i-1]):0),mean=up.reduce((a,v)=>a+v,0)/up.length;
+    const sd=Math.sqrt(up.reduce((a,v)=>a+(v-mean)**2,0)/up.length),hits=[];
+    up.forEach((v,i)=>{const t=i*.02;if(v>mean+1.5*sd&&t-(hits[hits.length-1]||0)>.3)hits.push(t)});
+    return{hits,dur:b.duration};
+  }finally{ac.close()}
+}
+$('beat').onclick=async()=>{
+  if(busyA||recording||!isFinite(V.duration))return;
+  if(!musicFile){$('ainfo').textContent='Pehle neeche "Music" tab mein music jodein, phir yahan aayein.';return}
+  busyA=true;stop();clearCuts();$('ainfo').textContent='Beat dhoondh rahe hain...';
+  const video=vFile;
+  try{
+    const {hits,dur}=await beats(musicFile);
+    if(video===vFile){
+      const from=+$('vs').value||0,to=Math.min(+$('ve').value||V.duration,V.duration),span=to-from,gap=+$('bgap').value;
+      const total=Math.min(+$('alen').value||30,dur,span),lens=[];
+      let last=0;
+      while(total-last>.4){
+        let next=hits.find(h=>h>=last+gap*.85&&h<=last+gap*1.6)||last+gap;
+        next=Math.min(next,total);lens.push(next-last);last=next;
+      }
+      const spare=(span-total)/Math.max(1,lens.length);
+      let at=from;
+      segs=lens.map(l=>{const x={s:at,e:at+l,on:true};at+=l+spare;return x});
+      drawLine();M.currentTime=0;
+      $('ainfo').textContent+=hits.length?' (music ki beat par)':' (beat saaf nahi mili, barabar cuts lagaye)';
+      await seekTo(from);
+    }
+  }catch(e){$('ainfo').textContent='Yeh music file nahi padh paye. Doosri MP3 try karein.'}
+  busyA=false;
+};
+$('aplay').addEventListener('click',()=>{if(M.src)M.currentTime=0});
+</script>
+<style>
+#agbtn{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:50;width:52px;height:52px;border-radius:50%;font-size:24px}
+#agbox{position:fixed;left:10px;right:10px;bottom:calc(144px + env(safe-area-inset-bottom,0px));max-width:420px;margin:auto;z-index:50;background:#1b1d24;color:#fff;border:1px solid #555;border-radius:14px;padding:10px}
+#agbox[hidden]{display:none}
+#agbox{max-height:65vh;overflow:auto}
+#aglog{max-height:35vh;overflow:auto;font-size:14px;white-space:pre-line}
+#agform{display:flex;gap:6px;margin-top:8px}
+#agin{flex:1;min-width:0}
+</style>
+<button id="agbtn" aria-label="Agent">🤖</button>
+<div id="agbox" hidden>
+  <div id="aglog">Bataiye kya karna hai. "help" likhein.</div>
+  <div class="row"><select id="aglen" aria-label="Clip lambai"><option value="15">15s clip</option><option value="30" selected>30s clip</option><option value="60">60s clip</option></select><select id="agq" aria-label="Quality"><option value="hd">Full HD</option><option value="max">Original resolution</option></select><button type="button" id="agviral">3 Agent chalayein</button></div>
+  <details><summary>Photo se animation video</summary>
+    <input id="agtopic" type="text" placeholder="Photo kis baare mein hai? jaise: meri nayi bike">
+    <button type="button" id="agwrite">1. Script likhein</button>
+    <textarea id="agscript" rows="5" style="width:100%" placeholder="Har line ek scene. Aap badal sakte hain."></textarea>
+    <div class="row"><button type="button" id="agrec">🎙️ Awaaz record karein</button><label>Ya audio file<input id="agfile" type="file" accept="audio/*"></label></div>
+    <audio id="agvoice" controls hidden style="width:100%"></audio>
+    <button type="button" id="agmake">2. Video banayein</button></details>
+  <form id="agform"><input id="agin" type="text" placeholder="jaise: photos dikhao" autocomplete="off"><button type="button" id="agmic" aria-label="Bolein">🎤</button><button>Bhejein</button></form>
+</div>
+<script>
+(()=>{
+const say=t=>{const p=document.createElement('div');p.textContent=t;$('aglog').append(p);$('aglog').scrollTop=1e9};
+const set=(id,v)=>{const e=$(id);e.value=v;['input','change'].forEach(n=>e.dispatchEvent(new Event(n,{bubbles:true})))};
+const at=()=>['home','editor','pdf','audio','video'].find(s=>!$(s).hidden);
+const need=s=>at()===s?'':'Pehle '+({editor:'koi photo',video:'koi video',audio:'koi audio',pdf:'koi PDF'})[s]+' kholein (jaise "kholo naam").';
+const press=(id,msg)=>{if($(id).disabled)return 'Yeh button abhi band hai.';$(id).click();return msg};
+const goHome=()=>{if(at()!=='home')$(at()).querySelector('.back')?.click()};
+const num=t=>+(t.match(/\d+(\.\d+)?/)||[])[0];
+// Agent 1: sabse zyada awaaz / halchal wale hisse
+async function finder(len){
+  const dur=V.duration,d=await levels(0,dur),n=Math.max(1,Math.round(Math.min(len,dur)/d.dt));
+  const sum=[0];d.a.forEach(v=>sum.push(sum[sum.length-1]+v));
+  const all=[];for(let i=0;i+n<=d.a.length;i++)all.push({s:i*d.dt,score:(sum[i+n]-sum[i])/n});
+  if(!all.length)all.push({s:0,score:0});
+  const out=[],L=Math.min(len,dur);
+  all.sort((a,b)=>b.score-a.score).forEach(c=>{if(out.length<3&&out.every(o=>Math.abs(o.s-c.s)>=L))out.push({s:c.s,e:Math.min(dur,c.s+L)})});
+  return out;
+}
+// Agent 2: vertical shape, har 3 second par zoom aur flash
+function editor(c,q){
+  segs=[];for(let t=c.s;t<c.e-.05;t+=3)segs.push({s:t,e:Math.min(c.e,t+3),on:true});
+  $('asp').value='0.5625';$('azoom').checked=$('aflash').checked=true;$('vs').value=c.s.toFixed(2);$('ve').value=c.e.toFixed(2);rot=0;
+  let w=1080,h=1920;
+  if(q==='max'){const vw=V.videoWidth,vh=V.videoHeight;h=vw/vh>.5625?vh:vw*16/9;h=Math.round(h/2)*2;w=Math.round(h*9/32)*2}
+  C.width=w;C.height=h;drawLine();
+}
+// Agent 3: record karke file banata hai
+async function saver(c){
+  audioSetup();await seekTo(c.s);
+  const stream=C.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const type=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:Math.min(40e6,C.width*C.height*6)}),parts=[];
+  r.ondataavailable=e=>parts.push(e.data);
+  const done=new Promise(ok=>r.onstop=ok);
+  M.currentTime=0;await play();r.start();
+  await new Promise(ok=>{const t=setInterval(()=>{if(V.ended||V.currentTime>=c.e||$('video').hidden){clearInterval(t);ok()}},20)});
+  r.stop();stop();await done;
+  return {blob:new Blob(parts,{type}),ext:type.includes('mp4')?'mp4':'webm'};
+}
+async function team(){
+  if(need('video'))return say('🤖 '+need('video'));
+  if(recording||busyA||!isFinite(V.duration))return say('🤖 Abhi ek kaam chal raha hai, thoda rukein.');
+  recording=true;const lock=['exp','join','ago','asave','agviral','play','aplay'],was=lock.map(i=>$(i).disabled);
+  lock.forEach(i=>$(i).disabled=true);
+  try{
+    stop();say('🔍 Agent 1: clips dhoondh raha hoon...');
+    const clips=await finder(+$('aglen').value);
+    for(const [i,c] of clips.entries()){
+      if($('video').hidden)break;
+      say('✂️ Agent 2: clip '+(i+1)+'/'+clips.length+' edit ('+Math.round(c.s)+'s se '+Math.round(c.e)+'s)');
+      editor(c,$('agq').value);
+      say('💾 Agent 3: '+C.width+'x'+C.height+' mein save ho rahi hai...');
+      const out=await saver(c);
+      if($('video').hidden){say('🤖 Ruk gaya.');break}
+      const a=document.createElement('a');a.href=URL.createObjectURL(out.blob);a.download='clip-'+(i+1)+'.'+out.ext;a.textContent='⬇️ Clip '+(i+1)+' download';a.style.cssText='display:block;color:#8cf;padding:6px 0';
+      $('aglog').append(a);$('aglog').scrollTop=1e9;
+    }
+  }catch(e){say('🤖 Nahi ho paya. Chrome mein chhoti video se try karein.')}
+  stop();clearCuts();$('vs').value=0;$('ve').value=V.duration.toFixed(1);size();
+  recording=false;lock.forEach((id,i)=>$(id).disabled=was[i]&&!['aplay','asave'].includes(id));
+  $('aplay').disabled=$('asave').disabled=true;
+}
+$('agviral').onclick=team;
+// Script agent: topic se tayyar dhaancha
+$('agwrite').onclick=()=>{
+  const t=$('agtopic').value.trim();
+  if(!t)return say('✍️ Pehle likhein photo kis baare mein hai.');
+  $('agscript').value=['Zara is tasveer ko dekhiye','Yeh hai '+t,'Har nazar mein kuch khaas','Ek yaad jo dil ke paas hai','Pasand aaye to like aur share karein'].join('\n');
+  say('✍️ Script agent: script taiyaar. Chahein to badlein, phir "Video banayein".');
+};
+// Awaaz: mic se record ya file
+let voice=null,mr=null;
+const useVoice=b=>{voice=b;$('agvoice').src=URL.createObjectURL(b);$('agvoice').hidden=false;say('🎙️ Awaaz taiyaar. Sun lein, phir "Video banayein".')};
+$('agfile').onchange=e=>{const f=e.target.files[0];if(f)useVoice(f)};
+$('agrec').onclick=async()=>{
+  if(mr&&mr.state==='recording')return mr.stop();
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+    mr=new MediaRecorder(st);
+    mr.ondataavailable=e=>parts.push(e.data);
+    mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());$('agrec').textContent='🎙️ Dobara record karein';useVoice(new Blob(parts,{type:mr.mimeType}))};
+    mr.start();$('agrec').textContent='⏹️ Recording rokein';
+    say('🎙️ Script padhiye, khatam hone par "rokein" dabayein.');
+  }catch(e){say('🤖 Mic nahi chala. Permission dein ya audio file chunein.')}
+};
+// Animation agent + save agent
+$('agmake').onclick=async()=>{
+  if(need('editor'))return say('🤖 '+need('editor'));
+  const lines=$('agscript').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!lines.length)return say('🤖 Pehle script likhein.');
+  if(recording||busyA||(mr&&mr.state==='recording'))return say('🤖 Pehle chal raha kaam ya recording rokein.');
+  recording=true;$('agmake').disabled=true;
+  const src=$('cv'),pic=document.createElement('canvas');pic.width=src.width;pic.height=src.height;pic.getContext('2d').drawImage(src,0,0);
+  const c=document.createElement('canvas');c.width=1080;c.height=1920;c.style.cssText='display:block;width:35%;margin:6px auto';
+  const x=c.getContext('2d');let SEC=3,timer,talk;
+  const draw=el=>{
+    const i=Math.min(lines.length-1,Math.floor(el/SEC)),q=(el-i*SEC)/SEC,z=i%2?1.15-q*.15:1+q*.15;
+    x.fillStyle='#000';x.fillRect(0,0,1080,1920);
+    const cover=Math.max(1080/pic.width,1920/pic.height),fit=Math.min(1080/pic.width,1920/pic.height)*z;
+    x.globalAlpha=.3;x.drawImage(pic,540-pic.width*cover/2,960-pic.height*cover/2,pic.width*cover,pic.height*cover);
+    x.globalAlpha=1;x.drawImage(pic,540-pic.width*fit/2,860-pic.height*fit/2,pic.width*fit,pic.height*fit);
+    const rows=[''];x.font='bold 64px sans-serif';
+    lines[i].split(' ').forEach(w=>{const n=(rows[rows.length-1]+' '+w).trim();x.measureText(n).width>960&&rows[rows.length-1]?rows.push(w):rows[rows.length-1]=n});
+    x.textAlign='center';x.lineWidth=10;x.strokeStyle='#000';x.fillStyle='#fff';x.globalAlpha=Math.min(1,q*4);
+    const y=1600-(rows.length-1)*40+Math.max(0,1-q*4)*60;
+    rows.forEach((r,n)=>{x.strokeText(r,540,y+n*80,1000);x.fillText(r,540,y+n*80,1000)});x.globalAlpha=1;
+  };
+  try{
+    say('🎞️ Animation agent: video ban rahi hai...');
+    $('aglog').append(c);$('aglog').scrollTop=1e9;
+    audioSetup();await ac.resume();
+    let buf=null;
+    if(voice){buf=await ac.decodeAudioData(await voice.arrayBuffer());SEC=Math.max(1,(buf.duration+.5)/lines.length)}
+    draw(0);
+    const stream=c.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    const type=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12e6}),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);
+    const done=new Promise(ok=>r.onstop=ok);
+    if(M.src){M.currentTime=0;await M.play()}
+    r.start();
+    if(buf){talk=ac.createBufferSource();talk.buffer=buf;talk.connect(dest);talk.connect(ac.destination);talk.start()}
+    const start=performance.now();
+    await new Promise(ok=>timer=setInterval(()=>{const el=(performance.now()-start)/1000;if(el>=lines.length*SEC)ok();else draw(el)},33));
+    r.stop();await done;
+    const ext=type.includes('mp4')?'mp4':'webm',blob=new Blob(parts,{type:'video/'+ext}),name='animation-'+Date.now()+'.'+ext;
+    const rec={name,type:blob.type,blob};
+    const keep=()=>{rec.id='m'+nextId++;memory.push(rec);list()};
+    if(!db)keep();else{const tx=db.transaction('files','readwrite');tx.objectStore('files').add(rec);tx.oncomplete=list;tx.onabort=keep}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.textContent='⬇️ Animation download';a.style.cssText='display:block;color:#8cf;padding:6px 0';
+    $('aglog').append(a);
+    say('💾 Save agent: Videos mein save ho gayi. Edit ke liye likhein "kholo animation".');
+  }catch(e){say('🤖 Video nahi ban payi. Chrome mein try karein.')}
+  clearInterval(timer);try{talk&&talk.stop()}catch(e){}M.pause();c.remove();recording=false;$('agmake').disabled=false;
+};
+const help=`Viral clips: video kholein, phir "viral"
+Ghar: photos/videos/music/pdf/sab dikhao, dhoondho <naam>, kholo <naam>, file jodo, zip backup, pin, dark/light/oled
+Photo: ghumao, black white, bright 120, contrast 110, width 800, crop 1:1, jpg/png/webp, watermark <text>, text padho, download
+Video: auto edit, trim 5 se 20, 9:16, speed 2, text <text>, play, export
+Audio: trim 5 se 20, download | PDF: agla, pichla
+Kai kaam ek saath: "ghumao, black white"`;
+
+function run(raw){
+  const t=raw.toLowerCase().trim();let m;
+  if(!$('lock').hidden)return 'Pehle PIN daalein.';
+  if(/^(help|madad)/.test(t))return help;
+  if(/viral/.test(t)){if(need('video'))return need('video');team();return 'Teeno agent kaam par lag gaye.'}
+  if(/delete|hatao|hatayein|mitao/.test(t))return 'Delete main nahi karta, galti se file ud sakti hai. "Hatayein" button use karein.';
+  if(m=raw.match(/^\s*(?:watermark)\s+(.+)/i))return need('editor')||(set('wm',m[1]),'Watermark laga diya.');
+  if(m=raw.match(/^\s*(?:video (?:par )?)?text\s+(?!padh)(.+)/i))return need('video')||(set('vt',m[1]),'Video par text laga diya.');
+  if(m=t.match(/^(?:kholo|open)\s+(.+)|^(.+?)\s+kholo$/)){
+    const q=(m[1]||m[2]).trim(),f=shown.find(x=>x.name.toLowerCase().includes(q));
+    if(!f)return '"'+q+'" naam ki file nahi mili.';
+    goHome();
+    (f.type.startsWith('image/')?openImg:f.type.startsWith('video/')?openVideo:f.type.startsWith('audio/')?openAudio:openPdf)(f);
+    return f.name+' khol rahe hain.';
+  }
+  if(m=t.match(/^(?:dhoondho|search|find)\s+(.+)/)){goHome();simple(false);set('q',m[1]);return 'Dhoondh diya.'}
+  if(/dark|light|oled/.test(t)){theme(t.match(/dark|light|oled/)[0]);try{localStorage.setItem('theme',$('theme').value)}catch(e){}return 'Theme badal di.'}
+  if(/zip|backup/.test(t))return press('zip','ZIP ban raha hai.');
+  if(/\bpin\b/.test(t))return press('setpin','PIN wala option khola.');
+  if(/file jod|upload|add file/.test(t))return press('file','File chunein.');
+  if(/wapas|back|home|folder/.test(t)){goHome();simple(true);return 'Folders par aa gaye.'}
+  const kinds=[[/photo|image/,1],[/video/,2],[/music|audio|gaan/,3],[/pdf|document/,4],[/\bsab\b|all/,0]];
+  if(/dikha|show/.test(t)){const k=kinds.find(x=>x[0].test(t));if(k){goHome();chip(k[1]);return 'Yeh rahi list.'}}
+
+  if(m=t.match(/(?:trim|kaato)\D*(\d+)\D+(\d+)/)){
+    const [s,e]=[at()==='audio'?'as':'vs',at()==='audio'?'ae':'ve'];
+    if(at()!=='audio'&&at()!=='video')return need('video');
+    if(+m[2]<=+m[1])return 'Khatam ka time shuru se bada hona chahiye.';
+    set(s,m[1]);set(e,m[2]);return m[1]+' se '+m[2]+' second set kar diya.';
+  }
+  if(at()==='editor'){
+    if(/ghum|rotate/.test(t))return press('rot','Ghuma diya.');
+    if(/black|b&w|grey|gray/.test(t)){set('gr',100);return 'Black and white kar diya.'}
+    if(/bright/.test(t)){set('br',num(t)||120);return 'Brightness set.'}
+    if(/contrast/.test(t)){set('co',num(t)||120);return 'Contrast set.'}
+    if(/width|resize|chhot/.test(t)){if(!num(t))return 'Width batayein, jaise "width 800".';set('rw',num(t));return 'Width set.'}
+    if(m=t.match(/1:1|4:5|16:9/)){set('crop',{'1:1':'1','4:5':'0.8','16:9':'1.7778'}[m[0]]);return 'Crop ho gaya.'}
+    if(m=t.match(/jpe?g|png|webp/)){set('fmt',m[0].replace('jpg','jpeg'));return 'Format set.'}
+    if(/ocr|text padh/.test(t))return press('ocr','Text padh rahe hain.');
+    if(/download|save/.test(t))return press('save','Download shuru.');
+  }
+  if(at()==='video'){
+    if(/auto/.test(t))return press('ago','Auto edit shuru.');
+    if(/9:16|16:9|1:1/.test(t)){set('asp',{'9:16':'0.5625','16:9':'1.7778','1:1':'1'}[t.match(/9:16|16:9|1:1/)[0]]);return 'Shape set.'}
+    if(/speed/.test(t)){const n=num(t);if(![.5,1,1.5,2].includes(n))return 'Speed 0.5, 1, 1.5 ya 2 ho sakti hai.';set('spd',n);return 'Speed set.'}
+    if(/play|pause|roko|chalao/.test(t))return press('play','Theek hai.');
+    if(/ghum|rotate/.test(t))return press('vrot','Ghuma diya.');
+    if(/export|download|save/.test(t))return press('exp','Export shuru.');
+  }
+  if(at()==='audio'&&/download|save/.test(t))return press('cut','WAV download.');
+  if(at()==='pdf'){
+    if(/agla|next/.test(t))return press('next','Agla page.');
+    if(/pichla|prev/.test(t))return press('prev','Pichla page.');
+  }
+  return 'Samajh nahi aaya, ya yeh screen is kaam ki nahi. "help" likhein.';
+}
+function send(text){
+  if(!text.trim())return;
+  say('Aap: '+text);
+  const free=/^\s*(watermark|text|video par text|kholo|open|dhoondho|search)\s/i.test(text);
+  const parts=free?[text]:text.split(/,|\s+(?:aur|phir|and)\s+/i).filter(p=>p.trim());
+  const next=()=>{const p=parts.shift();if(!p)return;say('🤖 '+run(p));setTimeout(next,500)};
+  next();
+}
+$('agbtn').onclick=()=>{$('agbox').hidden=!$('agbox').hidden};
+$('agform').onsubmit=e=>{e.preventDefault();send($('agin').value);$('agin').value=''};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)$('agmic').hidden=true;
+else $('agmic').onclick=()=>{const r=new SR();r.lang='en-IN';r.onresult=e=>send(e.results[0][0].transcript);r.onerror=()=>say('🤖 Mic nahi chala.');try{r.start()}catch(e){}};
+})();
 </script>
 </body>
 </html>
